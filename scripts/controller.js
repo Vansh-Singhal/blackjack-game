@@ -1,95 +1,93 @@
 import { BlackjackModel } from './model.js';
 import { BlackjackView } from './view.js';
 
+const SAVE_KEY = "blackjack-progress";
+const THEME_KEY = "blackjack-theme";
+
+function read(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
+function write(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window: play on without saving */ }
+}
+
 export class BlackjackController {
     constructor() {
-        this.model = new BlackjackModel();
+        this.model = new BlackjackModel(read(SAVE_KEY));
         this.view = new BlackjackView();
+        this.busy = false;
 
-        this.wins = 0;
-        this.losses = 0;
-        this.draws = 0;
-
-        this.gameHistory = [];
-
+        this.view.setTheme(document.documentElement.dataset.look);
         this.initializeEvents();
-        this.startGame();
+        this.view.renderGuides();
+        this.view.render(this.model);
     }
 
     // Initialize event listeners for buttons
     initializeEvents() {
-        this.view.hitButton.addEventListener("click", () => this.handleHit());
-        this.view.standButton.addEventListener("click", () => this.handleStand());
-        this.view.newGameButton.addEventListener("click", () => this.startNewGame());
+        const { view } = this;
+        const on = (button, action) => button.addEventListener("click", action);
+
+        view.onChip(amount => this.handleChip(amount));
+        on(view.clearButton, () => this.change(() => this.model.clearBet()));
+        on(view.dealButton, () => this.play("deal", () => this.model.deal()));
+        on(view.insureButton, () => this.play("insurance", () => this.model.answerInsurance(true)));
+        on(view.noInsureButton, () => this.play("insurance", () => this.model.answerInsurance(false)));
+        on(view.hitButton, () => this.play("hit", () => this.model.hit()));
+        on(view.standButton, () => this.play("stand", () => this.model.stand()));
+        on(view.doubleButton, () => this.play("hit", () => this.model.double()));
+        on(view.splitButton, () => this.play("split", () => this.model.split()));
+        on(view.newGameButton, () => this.startNewGame());
+        on(view.changeBetButton, () => this.change(() => this.model.startNewGame()));
+        on(view.refillButton, () => this.change(() => { this.model.refill(); this.model.startNewGame(); }));
+
+        view.onTheme(name => { write(THEME_KEY, name); });
+        view.onReset(() => this.change(() => { this.model = new BlackjackModel(); }));
+
+        // Another tab moved the game on: follow it instead of overwriting it
+        window.addEventListener("storage", event => {
+            if (event.key !== SAVE_KEY || !event.newValue) return;
+            this.model = new BlackjackModel(JSON.parse(event.newValue));
+            view.render(this.model);
+        });
     }
 
-    startGame() {
-        this.model.createDeck();
-        this.model.DealDealer();
-        this.view.renderDealerCards(this.model.dealerHand,1);
-        this.model.DealPlayer();
-        this.view.renderPlayerCards(this.model.playerHand);
+    save() { write(SAVE_KEY, this.model); }
 
-        this.view.newGameButton.setAttribute("disabled",true);
+    // A change that needs no card animation
+    change(action) {
+        if (this.busy) return;
+        action();
+        this.save();
+        this.view.render(this.model, { keepFocus: true });
     }
 
-    // Start a new game
+    handleChip(amount) {
+        if (this.busy || !this.model.addToBet(amount)) return;
+        this.save();
+        this.view.render(this.model);
+    }
+
+    // Deal again with the same bet, or go back to betting if it can't be paid
     startNewGame() {
+        if (this.busy || this.model.phase !== "done") return;
         this.model.startNewGame();
-        this.view.startNewGame(this.model.dealerHand,this.model.playerHand,this.wins,this.losses,this.draws,this.gameHistory);
-        
-        this.view.newGameButton.setAttribute("disabled",true);
+        if (this.model.canDeal()) this.play("deal", () => this.model.deal());
+        else this.change(() => {});
     }
 
-    // Handle "Hit" button
-    handleHit() {
-        this.model.dealPCard();
-        this.view.renderPlayerCards(this.model.playerHand);
-
-        // const score = this.model.calculateScore(this.model.playerHand);
-        if (this.model.playerVal > 21) {
-            alert("You busted! Dealer wins.");
-            this.losses++;
-            this.gameHistory.push("Lost");
-            this.view.updateScoreboard(this.wins, this.losses, this.draws,this.gameHistory);
-            console.log(this.gameHistory);
-            
-            //Disable Hit button when you lose
-            this.view.renderDealerCards(this.model.dealerHand,0)
-            this.view.hitButton.setAttribute("disabled",true);
-            this.view.standButton.setAttribute("disabled",true);
-            this.view.newGameButton.removeAttribute("disabled");
+    // The result is worked out and saved first, then shown. A second click while a card is landing does nothing
+    async play(kind, action) {
+        if (this.busy) return;
+        const { active } = this.model;
+        if (!action()) return;
+        this.save();
+        this.busy = true;
+        try {
+            await this.view.play(kind, this.model, active);
+        } finally {
+            this.busy = false;
+            this.view.render(this.model, { keepFocus: true });
         }
-    }
-
-    // Handle "Stand" button
-    handleStand() {
-        this.model.dealDCards();
-        const winner =  this.model.checkWin();
-
-        if (winner === 0){
-            alert("The Dealer Won");
-            this.losses++;
-            this.gameHistory.push("Lost");
-        }
-        else if (winner === 1){
-            alert("Congrats! You won the game");
-            this.wins++;
-            this.gameHistory.push("Won");
-        }
-        else{
-            alert("You Drew the game!");
-            this.draws++;
-            this.gameHistory.push("Draw");
-        }
-        console.log(this.gameHistory);
-            
-        //Disable Hit button when you lose
-        this.view.renderDealerCards(this.model.dealerHand,0);
-        this.view.hitButton.setAttribute("disabled",true);
-        this.view.standButton.setAttribute("disabled",true);
-        this.view.updateScoreboard(this.wins, this.losses, this.draws,this.gameHistory);
-        
-        this.view.newGameButton.removeAttribute("disabled");
     }
 }
