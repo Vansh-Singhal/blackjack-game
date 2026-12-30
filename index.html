@@ -2,60 +2,142 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blackjack Game</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script type="module" src="./scripts/app.js" defer></script>
+    <meta name="description" content="A browser blackjack game on a classic table, with chips, doubling, splitting and insurance.">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="./assets/images/favicon.svg" type="image/svg+xml">
+    <script>
+        // Pick the theme before the page is drawn, so it never flashes the wrong colours
+        try { document.documentElement.dataset.look = JSON.parse(localStorage.getItem("blackjack-theme")) || ""; } catch {}
+        if (!document.documentElement.dataset.look) document.documentElement.dataset.look = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    </script>
+    <link rel="preload" href="./assets/fonts/besley.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./styles/style.css">
+    <link rel="modulepreload" href="./scripts/controller.js">
+    <link rel="modulepreload" href="./scripts/model.js">
+    <link rel="modulepreload" href="./scripts/view.js">
+    <script type="module" src="./scripts/app.js"></script>
 </head>
-<body class="bg-gray-100 text-gray-900 min-h-screen flex flex-col">
-    <header class="mt-4 bg-green-800 p-4 text-white text-center">
-        <h1 class="text-4xl font-bold">Blackjack Game</h1>
-    </header>
+<body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <symbol id="H" viewBox="0 0 24 24"><path d="M12 22C4.6 15.8 1.8 12 1.8 8 1.8 4.7 4.2 2.3 7.2 2.3 9.2 2.3 11 3.4 12 5.2 13 3.4 14.8 2.3 16.8 2.3 19.8 2.3 22.2 4.7 22.2 8 22.2 12 19.4 15.8 12 22Z"/></symbol>
+        <symbol id="D" viewBox="0 0 24 24"><path d="M12 1.5C14.4 5.6 17 9 20.3 12 17 15 14.4 18.4 12 22.5 9.6 18.4 7 15 3.7 12 7 9 9.6 5.6 12 1.5Z"/></symbol>
+        <symbol id="S" viewBox="0 0 24 24"><path d="M12 1.5C13.6 5.6 21.8 9.4 21.8 14.6 21.8 17.4 19.8 19.3 17.4 19.3 15.6 19.3 14.1 18.4 13.2 17 13.4 19.3 14.3 21.2 16 22.5H8C9.7 21.2 10.6 19.3 10.8 17 9.9 18.4 8.4 19.3 6.6 19.3 4.2 19.3 2.2 17.4 2.2 14.6 2.2 9.4 10.4 5.6 12 1.5Z"/></symbol>
+        <symbol id="C" viewBox="0 0 24 24"><path d="M12 1.5A5 5 0 0 1 16.1 9.3 5 5 0 1 1 13.2 16.6C13.4 19.2 14.3 21.2 16 22.5H8C9.7 21.2 10.6 19.2 10.8 16.6A5 5 0 1 1 7.9 9.3 5 5 0 0 1 12 1.5Z"/></symbol>
+    </svg>
 
-    <main class="flex-grow flex flex-col md:flex-row p-4 gap-4">
-        <section class="game-area flex-grow" aria-label="Game Table">
-            <div class="table-container bg-green-700 border-8 border-brown-600 rounded-3xl p-8 shadow-2xl">
-                <section class="dealer-area mb-8 border-b-4 border-dashed border-green-600 pb-8">
-                    <h2 class="text-2xl font-semibold mb-4 text-white">Dealer's Hand</h2>
-                    <ul class="flex gap-2 justify-center list-none" id="dealerCards" aria-label="Dealer's cards"></ul>
-                </section>
+    <a class="skip" href="#table">Skip to the table</a>
 
-                <section class="player-area mb-8">
-                    <h2 class="text-2xl font-semibold mb-4 text-white">Your Hand</h2>
-                    <ul class="flex gap-2 justify-center list-none" id="playerCards" aria-label="Your cards"></ul>
-                </section>
+    <div class="bar">
+        <h1><a href="#table">Blackjack</a></h1>
+        <nav aria-label="Sections">
+            <a href="#play">Your play</a>
+            <a href="#history">History</a>
+            <a href="#how">How to play</a>
+            <a href="#strategy">Strategy</a>
+        </nav>
+        <p class="balance"><strong id="chips">1,000</strong> chips</p>
+        <button id="themeButton" class="plain">Dark</button>
+    </div>
 
-                <nav class="actions flex justify-center gap-4 mt-8" aria-label="Game actions">
-                    <button id="hitButton" class="bg-yellow-500 hover:bg-yellow-600 text-black font-bold py-2 px-4 rounded shadow">
-                        Hit
-                    </button>
-                    <button id="standButton" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded shadow">
-                        Stand
-                    </button>
-                    <button id="newGameButton" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded shadow">
-                        New Game
-                    </button>
-                </nav>
+    <main>
+        <section id="table" aria-label="Game table">
+            <div class="felt">
+                <svg class="print" viewBox="0 0 1000 170" aria-hidden="true">
+                    <path id="arcOne" d="M70 18Q500 176 930 18" fill="none"/>
+                    <path id="arcTwo" d="M150 78Q500 208 850 78" fill="none"/>
+                    <text class="big"><textPath href="#arcOne" startOffset="50%">BLACKJACK PAYS 3 TO 2</textPath></text>
+                    <text class="small"><textPath href="#arcTwo" startOffset="50%">Dealer stands on 17. Insurance pays 2 to 1</textPath></text>
+                </svg>
+                <div id="shoe" class="back" aria-hidden="true"></div>
+
+                <div class="seat" id="dealer">
+                    <ul class="hand" id="dealerCards" aria-label="Dealer's cards"></ul>
+                    <p class="info"><strong id="dealerTotal"></strong> <span>Dealer</span></p>
+                </div>
+                <div id="playerHands"></div>
+                <div class="spot" id="betSpot">
+                    <div class="stack" id="betStack" aria-hidden="true"></div>
+                    <p id="betText">Place your bet</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <p id="status" role="status"></p>
+                <div class="row" id="betControls">
+                    <div class="row" id="chipButtons" role="group" aria-label="Add chips to your bet"></div>
+                    <div class="row">
+                        <button id="clearButton">Clear</button>
+                        <button id="dealButton" class="main">Deal</button>
+                    </div>
+                </div>
+                <div class="row" id="insuranceControls" hidden>
+                    <button id="insureButton" class="main">Take insurance</button>
+                    <button id="noInsureButton">No insurance</button>
+                </div>
+                <div class="row" id="playControls" hidden>
+                    <button id="hitButton" class="main">Hit</button>
+                    <button id="standButton" class="second">Stand</button>
+                    <button id="doubleButton">Double</button>
+                    <button id="splitButton">Split</button>
+                </div>
+                <div class="row" id="doneControls" hidden>
+                    <button id="newGameButton" class="main">Deal again</button>
+                    <button id="changeBetButton">Change bet</button>
+                </div>
+                <div class="row" id="brokeControls" hidden>
+                    <button id="refillButton" class="main">Get 1,000 chips</button>
+                </div>
             </div>
         </section>
 
-        <aside class="scoreboard md:w-64 bg-white p-4 rounded shadow-md">
-            <h2 class="text-2xl font-semibold mb-4 text-green-800 underline">Scoreboard</h2>
-            <section class="current-score mb-4" id="scoreboard">
-                <p class="text-lg">Games Won: <span class="font-bold text-green-600">0</span></p>
-                <p class="text-lg">Games Drawn: <span class="font-bold text-gray-600">0</span></p>
-                <p class="text-lg">Games Lost: <span class="font-bold text-red-600">0</span></p>
-            </section>
-            
-            <section class="game-history">
-                <h3 class="text-xl font-semibold mb-2 text-green-800">Game History</h3>
-                <ol class="space-y-2 list-decimal list-inside" id="scoreHistory">
-                    <li class="text-gray-300 list-none"> No Games Played yet...</li>
-                </ol>
-            </section>
-        </aside>
+        <section id="play">
+            <h2>Your play</h2>
+            <p data-empty>Play a hand and your results will show up here.</p>
+            <div data-filled>
+                <dl id="scoreboard"></dl>
+                <h3>Chips after each game</h3>
+                <div id="chipChart"></div>
+            </div>
+        </section>
+
+        <section id="history">
+            <h2>Hand history</h2>
+            <p data-empty>No games played yet.</p>
+            <div data-filled>
+                <ol id="scoreHistory"></ol>
+                <div class="row left">
+                    <button id="moreButton">Show more</button>
+                    <button id="resetButton" class="plain">Reset progress</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="how" class="tint">
+            <div>
+                <h2>How to play</h2>
+                <div id="steps"></div>
+                <h3>Rules at this table</h3>
+                <dl id="rulesList"></dl>
+            </div>
+        </section>
+
+        <section id="strategy">
+            <h2>Basic strategy</h2>
+            <p>The best move for each hand. Find your hand on the left and the dealer's card along the top.</p>
+            <div class="row left" id="strategyTabs" role="group" aria-label="Kind of hand"></div>
+            <table id="chart"></table>
+            <ul id="chartKey"></ul>
+        </section>
     </main>
+
+    <dialog id="resetDialog" aria-labelledby="resetTitle">
+        <h2 id="resetTitle">Reset your progress?</h2>
+        <p>This clears your history and puts you back to 1,000 chips. You can't undo it.</p>
+        <form method="dialog" class="row left">
+            <button value="reset" class="main">Reset progress</button>
+            <button value="keep" autofocus>Keep it</button>
+        </form>
+    </dialog>
 </body>
 </html>
-
